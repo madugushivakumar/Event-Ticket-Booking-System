@@ -2,9 +2,13 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
 import type { PrismaClient } from '@prisma/client';
 import { logger } from './config/logger.js';
+import { openApiSpec } from './config/openapi.js';
 import { systemClock, type Clock } from './common/clock.js';
+import { authenticate } from './middleware/auth.js';
+import { validateRequest } from './middleware/validate.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { PrismaAuthRepository } from './modules/auth/auth.repository.js';
 import { AuthService } from './modules/auth/auth.service.js';
@@ -14,6 +18,12 @@ import { PrismaEventsRepository } from './modules/events/events.repository.js';
 import { EventsService } from './modules/events/events.service.js';
 import { EventsController } from './modules/events/events.controller.js';
 import { createEventsRouter } from './modules/events/events.routes.js';
+import { eventIdParamsSchema } from './modules/events/events.schema.js';
+import { PrismaBookingsRepository } from './modules/bookings/bookings.repository.js';
+import { BookingsService } from './modules/bookings/bookings.service.js';
+import { BookingsController } from './modules/bookings/bookings.controller.js';
+import { createBookingsRouter } from './modules/bookings/bookings.routes.js';
+import { bookTicketsSchema } from './modules/bookings/bookings.schema.js';
 
 export interface AppDependencies {
   prisma: PrismaClient;
@@ -73,6 +83,23 @@ export function createApp(deps: AppDependencies) {
   const eventsService = new EventsService(eventsRepo, clock);
   const eventsController = new EventsController(eventsService);
   app.use('/api/events', createEventsRouter(eventsController, deps.jwtSecret));
+
+  const bookingsRepo = new PrismaBookingsRepository(deps.prisma);
+  const bookingsService = new BookingsService(bookingsRepo, clock);
+  const bookingsController = new BookingsController(bookingsService);
+
+  app.post(
+    '/api/events/:id/book',
+    authenticate(deps.jwtSecret),
+    validateRequest({ params: eventIdParamsSchema, body: bookTicketsSchema }),
+    bookingsController.book
+  );
+  app.use('/api/bookings', createBookingsRouter(bookingsController, deps.jwtSecret));
+
+  app.get('/api/docs.json', (_req, res) => {
+    res.json(openApiSpec);
+  });
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
   app.use((_req, res) => {
     res.status(404).json({
