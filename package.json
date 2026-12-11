@@ -1,0 +1,26 @@
+{
+  "name": "event-ticket-booking-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-quality Event Ticket Booking System built with TDD",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@etbs/api",
+    "dev:web": "npm run dev --workspace=@etbs/web",
+    "build": "npm run build --workspace=@etbs/shared && npm run build --workspace=@etbs/api && npm run build --workspace=@etbs/web",
+    "typecheck": "npm run typecheck --workspace=@etbs/shared && npm run typecheck --workspace=@etbs/api && npm run typecheck --workspace=@etbs/web",
+    "lint": "npm run lint --workspace=@etbs/api && npm run lint --workspace=@etbs/web",
+    "test:unit": "npm run test:unit --workspace=@etbs/api && npm run test --workspace=@etbs/web",
+    "test:integration": "npm run test:integration --workspace=@etbs/api",
+    "test:api": "npm run test --workspace=@etbs/api",
+    "test:web": "npm run test --workspace=@etbs/web",
+    "test:e2e": "npm run test:e2e --workspace=@etbs/web"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
