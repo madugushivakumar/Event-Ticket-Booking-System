@@ -10,6 +10,10 @@ import { PrismaAuthRepository } from './modules/auth/auth.repository.js';
 import { AuthService } from './modules/auth/auth.service.js';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { PrismaEventsRepository } from './modules/events/events.repository.js';
+import { EventsService } from './modules/events/events.service.js';
+import { EventsController } from './modules/events/events.controller.js';
+import { createEventsRouter } from './modules/events/events.routes.js';
 
 export interface AppDependencies {
   prisma: PrismaClient;
@@ -64,6 +68,11 @@ export function createApp(deps: AppDependencies) {
   });
   const authController = new AuthController(authService);
   app.use('/api/auth', createAuthRouter(authController, deps.enableRateLimit ?? true));
+
+  const eventsRepo = new PrismaEventsRepository(deps.prisma);
+  const eventsService = new EventsService(eventsRepo, clock);
+  const eventsController = new EventsController(eventsService);
+  app.use('/api/events', createEventsRouter(eventsController, deps.jwtSecret));
 
   app.use((_req, res) => {
     res.status(404).json({
