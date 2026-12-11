@@ -31,7 +31,7 @@ function renderApp(initialEntries: string[] = ['/']) {
 
 describe('Frontend Auth & Events Flows', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     sessionStorage.clear();
   });
 

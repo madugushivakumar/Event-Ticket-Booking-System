@@ -46,7 +46,7 @@ function renderWithAuth(
 
 describe('Frontend Bookings & Admin Flows', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     sessionStorage.clear();
   });
 
