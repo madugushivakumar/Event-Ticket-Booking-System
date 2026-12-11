@@ -154,9 +154,9 @@ Interactive OpenAPI 3.0.3 documentation is available at `/api/docs` (and JSON sp
 
 ## Testing
 
-- **Backend unit & integration + coverage**: `npm run test:coverage --workspace=@etbs/api` (43 passed: 31 unit + 12 PostgreSQL integration tests; 86.92% overall statements, >92% across `auth`, `events`, and `bookings` modules).
+- **Backend unit & integration + coverage**: `npm run test:coverage --workspace=@etbs/api` (55 passed: 38 unit + 17 PostgreSQL integration tests; 96.09% statements, 87.76% branches, 95.06% functions, 96.09% lines).
 - **Frontend unit tests**: `npm run test --workspace=@etbs/web` (5 passed).
-- **End-to-end tests**: `npm run test:e2e` (2 full Playwright journeys passed).
+- **End-to-end tests**: `npm run test:e2e` (3 full Playwright journeys passed).
 - Full details are recorded in [reports/test-report.md](reports/test-report.md).
 
 ---
