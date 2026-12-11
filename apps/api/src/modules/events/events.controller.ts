@@ -39,7 +39,7 @@ export class EventsController {
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const event = await this.eventsService.updateEvent(
-        req.params.id,
+        String(req.params.id),
         req.body as UpdateEventInput
       );
       res.status(200).json({ success: true, data: event });
@@ -50,7 +50,7 @@ export class EventsController {
 
   remove = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      await this.eventsService.deleteEvent(req.params.id);
+      await this.eventsService.deleteEvent(String(req.params.id));
       res.status(200).json({ success: true, data: { deleted: true } });
     } catch (err) {
       next(err);
@@ -60,7 +60,7 @@ export class EventsController {
   addSeats = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { seats } = req.body as { seats: number };
-      const event = await this.eventsService.addSeats(req.params.id, seats);
+      const event = await this.eventsService.addSeats(String(req.params.id), seats);
       res.status(200).json({ success: true, data: event });
     } catch (err) {
       next(err);

@@ -7,7 +7,11 @@ export class BookingsController {
   book = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { tickets } = req.body as { tickets: number };
-      const booking = await this.bookingsService.bookTickets(req.user!.id, req.params.id, tickets);
+      const booking = await this.bookingsService.bookTickets(
+        req.user!.id,
+        String(req.params.id),
+        tickets
+      );
       res.status(201).json({ success: true, data: booking });
     } catch (err) {
       next(err);
@@ -27,7 +31,10 @@ export class BookingsController {
 
   cancel = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const booking = await this.bookingsService.cancelBooking(req.user!.id, req.params.id);
+      const booking = await this.bookingsService.cancelBooking(
+        req.user!.id,
+        String(req.params.id)
+      );
       res.status(200).json({ success: true, data: booking });
     } catch (err) {
       next(err);
