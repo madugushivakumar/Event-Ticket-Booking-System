@@ -1,12 +1,78 @@
 import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import type { PrismaClient } from '@prisma/client';
+import { logger } from './config/logger.js';
+import { systemClock, type Clock } from './common/clock.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { PrismaAuthRepository } from './modules/auth/auth.repository.js';
+import { AuthService } from './modules/auth/auth.service.js';
+import { AuthController } from './modules/auth/auth.controller.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
 
-export function createApp() {
+export interface AppDependencies {
+  prisma: PrismaClient;
+  jwtSecret: string;
+  jwtExpiresIn?: string;
+  bcryptRounds?: number;
+  corsOrigin?: string;
+  clock?: Clock;
+  enableRateLimit?: boolean;
+}
+
+export function createApp(deps: AppDependencies) {
   const app = express();
-  app.use(express.json());
+  const clock = deps.clock ?? systemClock;
+  void clock;
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok' });
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: deps.corsOrigin ?? 'http://localhost:5173',
+      credentials: false,
+    })
+  );
+  app.use(express.json({ limit: '100kb' }));
+  app.use(
+    pinoHttp({
+      logger,
+      autoLogging: process.env.NODE_ENV !== 'test',
+    })
+  );
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      await deps.prisma.$queryRaw`SELECT 1`;
+      res.status(200).json({
+        success: true,
+        data: { status: 'ok', database: 'connected' },
+      });
+    } catch {
+      res.status(503).json({
+        success: false,
+        error: { code: 'SERVICE_UNAVAILABLE', message: 'Database connection failed' },
+      });
+    }
   });
+
+  const authRepo = new PrismaAuthRepository(deps.prisma);
+  const authService = new AuthService(authRepo, {
+    jwtSecret: deps.jwtSecret,
+    jwtExpiresIn: deps.jwtExpiresIn ?? '1d',
+    bcryptRounds: deps.bcryptRounds ?? 10,
+  });
+  const authController = new AuthController(authService);
+  app.use('/api/auth', createAuthRouter(authController, deps.enableRateLimit ?? true));
+
+  app.use((_req, res) => {
+    res.status(404).json({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Endpoint not found' },
+    });
+  });
+
+  app.use(errorHandler);
 
   return app;
 }
