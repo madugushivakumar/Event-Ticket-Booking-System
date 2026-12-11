@@ -91,4 +91,38 @@ describe('Auth Integration Tests (PostgreSQL)', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.database).toBe('connected');
   });
+
+  it('serves OpenAPI specification at /api/docs.json and returns 404 for unknown routes', async () => {
+    const docsRes = await request(app).get('/api/docs.json');
+    expect(docsRes.status).toBe(200);
+    expect(docsRes.body.openapi).toBe('3.0.3');
+    expect(docsRes.body.paths['/events/{id}/book']).toBeDefined();
+
+    const unknownRes = await request(app).get('/api/unknown-endpoint');
+    expect(unknownRes.status).toBe(404);
+    expect(unknownRes.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('enforces rate limiting on authentication endpoints when enabled', async () => {
+    const rateLimitedApp = createApp({
+      prisma: testPrisma,
+      jwtSecret: 'integration-test-jwt-secret-at-least-32-chars',
+      bcryptRounds: 4,
+      enableRateLimit: true,
+    });
+
+    let lastStatus = 200;
+    for (let i = 0; i < 32; i++) {
+      const res = await request(rateLimitedApp).post('/api/auth/login').send({
+        email: 'nobody@example.com',
+        password: 'Password123',
+      });
+      lastStatus = res.status;
+      if (lastStatus === 429) {
+        expect(res.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+        break;
+      }
+    }
+    expect(lastStatus).toBe(429);
+  });
 });

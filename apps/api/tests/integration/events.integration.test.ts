@@ -225,4 +225,90 @@ describe('Events Integration Tests (PostgreSQL)', () => {
     expect(delRes.status).toBe(200);
     expect(delRes.body.data.deleted).toBe(true);
   });
+
+  it('returns 404 for nonexistent events and protects events with confirmed or cancelled bookings', async () => {
+    const missingId = '550e8400-e29b-41d4-a716-446655440099';
+
+    const missingUpdate = await request(app)
+      .put(`/api/events/${missingId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Ghost' });
+    expect(missingUpdate.status).toBe(404);
+
+    const missingDelete = await request(app)
+      .delete(`/api/events/${missingId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(missingDelete.status).toBe(404);
+
+    const missingAdd = await request(app)
+      .post(`/api/events/${missingId}/add-seats`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ seats: 5 });
+    expect(missingAdd.status).toBe(404);
+
+    // Create two events to test duplicate code on update and booking-protected delete
+    const evA = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'EV-A',
+        name: 'Event A',
+        venue: 'Delhi',
+        category: 'concert',
+        startDateTime: '2027-06-01T18:00:00.000Z',
+        ticketPrice: 500,
+        totalSeats: 10,
+      });
+    const evB = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'EV-B',
+        name: 'Event B',
+        venue: 'Delhi',
+        category: 'concert',
+        startDateTime: '2027-06-02T18:00:00.000Z',
+        ticketPrice: 500,
+        totalSeats: 10,
+      });
+
+    const dupUpdate = await request(app)
+      .put(`/api/events/${evB.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ eventCode: 'EV-A' });
+    expect(dupUpdate.status).toBe(409);
+
+    // Book 4 seats on Event A
+    const bookRes = await request(app)
+      .post(`/api/events/${evA.body.data.id}/book`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ tickets: 4 });
+    expect(bookRes.status).toBe(201);
+
+    // Cannot reduce totalSeats below 4 booked seats
+    const shrinkRes = await request(app)
+      .put(`/api/events/${evA.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ totalSeats: 3 });
+    expect(shrinkRes.status).toBe(409);
+    expect(shrinkRes.body.error.code).toBe('CAPACITY_BELOW_BOOKED');
+
+    // Cannot delete with confirmed booking
+    const delConfirmed = await request(app)
+      .delete(`/api/events/${evA.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delConfirmed.status).toBe(409);
+    expect(delConfirmed.body.error.code).toBe('EVENT_HAS_CONFIRMED_BOOKINGS');
+
+    // Cancel booking, then verify deletion is still rejected to preserve historical booking records
+    await request(app)
+      .post(`/api/bookings/${bookRes.body.data.id}/cancel`)
+      .set('Authorization', `Bearer ${userToken}`);
+
+    const delHistory = await request(app)
+      .delete(`/api/events/${evA.body.data.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delHistory.status).toBe(409);
+    expect(delHistory.body.error.code).toBe('EVENT_HAS_BOOKING_HISTORY');
+  });
 });

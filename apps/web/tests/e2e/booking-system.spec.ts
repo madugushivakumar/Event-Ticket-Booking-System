@@ -149,4 +149,59 @@ test.describe('Event Ticket Booking System — Full E2E Journeys', () => {
     await page.getByRole('button', { name: /delete event/i }).click();
     await expect(page.getByText(/deleted event/i)).toBeVisible();
   });
+
+  test('Sold-out booking prevention and responsive layout (320px mobile & 768px tablet)', async ({
+    page,
+    request,
+  }) => {
+    // Admin creates a 1-seat event via API for sold-out test
+    const adminLogin = await request.post('http://127.0.0.1:4000/api/auth/login', {
+      data: { email: adminEmail, password: adminPassword },
+    });
+    const adminToken = (await adminLogin.json()).data.token as string;
+    const oneSeatCode = `E2E-LAST-${uniqueSuffix}`;
+
+    const created = await request.post('http://127.0.0.1:4000/api/events', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: {
+        eventCode: oneSeatCode,
+        name: 'Last Seat Showcase',
+        venue: 'Intimate Studio',
+        category: 'theatre',
+        startDateTime: '2027-11-15T18:00:00.000Z',
+        ticketPrice: 500,
+        totalSeats: 1,
+      },
+    });
+    expect(created.status()).toBe(201);
+    const eventId = (await created.json()).data.id as string;
+
+    // Book the single seat via API so it becomes sold out
+    const bookRes = await request.post(`http://127.0.0.1:4000/api/events/${eventId}/book`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+      data: { tickets: 1 },
+    });
+    expect(bookRes.status()).toBe(201);
+
+    // Verify UI shows Sold Out and disables the button
+    await page.goto('/');
+    await page.getByLabel(/search event name/i).fill('Last Seat Showcase');
+    await page.getByRole('button', { name: /apply filters/i }).click();
+    const card = page.locator('article', { hasText: 'Last Seat Showcase' });
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('button', { name: /sold out/i })).toBeDisabled();
+
+    // Verify responsive layout at 320px mobile and 768px tablet has no horizontal overflow
+    await page.setViewportSize({ width: 320, height: 568 });
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(mobileOverflow).toBe(false);
+
+    await page.setViewportSize({ width: 768, height: 1024 });
+    const tabletOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(tabletOverflow).toBe(false);
+  });
 });

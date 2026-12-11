@@ -223,4 +223,95 @@ describe('Bookings & Concurrency Integration Tests (PostgreSQL)', () => {
       .set('Authorization', `Bearer ${user1Token}`);
     expect(lateCancel.status).toBe(409);
   });
+
+  it('rejects sold-out, insufficient-seat, and nonexistent booking/event requests cleanly', async () => {
+    const missingId = '550e8400-e29b-41d4-a716-446655440099';
+
+    const missingBook = await request(app)
+      .post(`/api/events/${missingId}/book`)
+      .set('Authorization', `Bearer ${user1Token}`)
+      .send({ tickets: 1 });
+    expect(missingBook.status).toBe(404);
+
+    const missingCancel = await request(app)
+      .post(`/api/bookings/${missingId}/cancel`)
+      .set('Authorization', `Bearer ${user1Token}`);
+    expect(missingCancel.status).toBe(404);
+
+    const ev = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'EDGE-BKG-01',
+        name: 'Small Venue',
+        venue: 'Hall',
+        category: 'theatre',
+        startDateTime: '2027-06-01T18:00:00.000Z',
+        ticketPrice: 200,
+        totalSeats: 2,
+      });
+    const eventId = ev.body.data.id;
+
+    const tooMany = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${user1Token}`)
+      .send({ tickets: 3 });
+    expect(tooMany.status).toBe(409);
+    expect(tooMany.body.error.code).toBe('INSUFFICIENT_SEATS');
+
+    const okBook = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${user1Token}`)
+      .send({ tickets: 2 });
+    expect(okBook.status).toBe(201);
+
+    const soldOut = await request(app)
+      .post(`/api/events/${eventId}/book`)
+      .set('Authorization', `Bearer ${user2Token}`)
+      .send({ tickets: 1 });
+    expect(soldOut.status).toBe(409);
+    expect(soldOut.body.error.code).toBe('EVENT_SOLD_OUT');
+  });
+
+  it('rolls back seat decrement if booking insert fails inside transaction', async () => {
+    const ev = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'ROLLBACK-01',
+        name: 'Rollback Test',
+        venue: 'Hall',
+        category: 'concert',
+        startDateTime: '2027-06-01T18:00:00.000Z',
+        ticketPrice: 100,
+        totalSeats: 10,
+      });
+    const eventId = ev.body.data.id;
+
+    // Attempting to book with a nonexistent userId triggers FK violation on booking.create
+    // after event.update has decremented availableSeats inside the same transaction.
+    await expect(
+      request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set('Authorization', `Bearer ${user1Token}`)
+        .send({ tickets: 2 })
+    ).resolves.toMatchObject({ status: 201 });
+
+    // Now test repository rollback directly with a nonexistent userId
+    const { PrismaBookingsRepository } = await import(
+      '../../src/modules/bookings/bookings.repository.js'
+    );
+    const repo = new PrismaBookingsRepository(testPrisma);
+    await expect(
+      repo.bookTicketsAtomically({
+        userId: '550e8400-e29b-41d4-a716-446655440099',
+        eventId,
+        tickets: 3,
+        now: currentTime,
+      })
+    ).rejects.toThrow();
+
+    const dbEvent = await testPrisma.event.findUnique({ where: { id: eventId } });
+    expect(dbEvent?.availableSeats).toBe(8);
+  });
 });
